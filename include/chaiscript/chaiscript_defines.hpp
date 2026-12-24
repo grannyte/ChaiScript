@@ -7,6 +7,16 @@
 #ifndef CHAISCRIPT_DEFINES_HPP_
 #define CHAISCRIPT_DEFINES_HPP_
 
+// MacOSX Fix: std::get/std::get_if/std::visit for std::variant are annotated
+// __attribute__((availability(macos,strict,introduced=10.14))) in Apple libc++.
+// Defining this macro before any libc++ header strips those annotations so
+// ChaiScript can be built against older MacOSX deployment targets.
+#if defined(__APPLE__) && defined(__clang__)
+#ifndef _LIBCPP_DISABLE_AVAILABILITY
+#define _LIBCPP_DISABLE_AVAILABILITY
+#endif
+#endif
+
 #ifdef _MSC_VER
 #define CHAISCRIPT_STRINGIZE(x) "" #x
 #define CHAISCRIPT_STRINGIZE_EXPANDED(x) CHAISCRIPT_STRINGIZE(x)
@@ -59,14 +69,28 @@ static_assert(_MSC_FULL_VER >= 190024210, "Visual C++ 2015 Update 3 or later req
 #define CHAISCRIPT_MODULE_EXPORT extern "C"
 #endif
 
-#if defined(CHAISCRIPT_MSVC) || (defined(__GNUC__) && __GNUC__ >= 5) || defined(CHAISCRIPT_CLANG)
-#define CHAISCRIPT_UTF16_UTF32
-#endif
-
 #ifdef _DEBUG
 #define CHAISCRIPT_DEBUG true
 #else
 #define CHAISCRIPT_DEBUG false
+#endif
+
+// Upper bound on the depth of nested ChaiScript function calls. Hitting it
+// causes the dispatcher to throw chaiscript::exception::stack_overflow_error
+// instead of letting the native call stack overflow. Defining the macro on
+// the command line overrides the default.
+//
+// MSVC Debug builds emit very large per-frame native stack usage (no inlining,
+// /RTC, buffer security checks) and Windows defaults to a 1 MiB thread stack,
+// so the same ChaiScript depth that fits comfortably on Linux/macOS or in an
+// MSVC Release build overflows the native stack before the depth check fires.
+// We pick a tighter default in that configuration to keep the throw reachable.
+#ifndef CHAISCRIPT_MAX_CALL_DEPTH
+#if defined(CHAISCRIPT_MSVC) && CHAISCRIPT_DEBUG
+#define CHAISCRIPT_MAX_CALL_DEPTH 32
+#else
+#define CHAISCRIPT_MAX_CALL_DEPTH 256
+#endif
 #endif
 
 #include <cmath>
@@ -81,6 +105,9 @@ namespace chaiscript {
   constexpr static const char *compiler_version = CHAISCRIPT_COMPILER_VERSION;
   constexpr static const char *compiler_name = CHAISCRIPT_COMPILER_NAME;
   constexpr static const bool debug_build = CHAISCRIPT_DEBUG;
+
+  constexpr static const int max_call_depth = CHAISCRIPT_MAX_CALL_DEPTH;
+  static_assert(max_call_depth > 0, "CHAISCRIPT_MAX_CALL_DEPTH must be a positive integer");
 
   template<typename B, typename D, typename... Arg>
   inline std::shared_ptr<B> make_shared(Arg &&...arg) {
@@ -209,6 +236,13 @@ namespace chaiscript {
     Load_Modules,
     No_External_Scripts,
     External_Scripts
+  };
+
+  enum class Library_Options {
+    No_Stdlib,
+    No_IO,
+    No_Prelude,
+    No_JSON
   };
 
   template<typename From, typename To>

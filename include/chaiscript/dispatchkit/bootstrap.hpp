@@ -26,7 +26,7 @@ namespace chaiscript::bootstrap {
               throw std::range_error("Array index out of range. Received: " + std::to_string(index) + " expected < "
                                      + std::to_string(extent));
             } else {
-              return t[index];
+              return *std::next(t, static_cast<std::ptrdiff_t>(index));
             }
           }),
           "[]");
@@ -37,7 +37,7 @@ namespace chaiscript::bootstrap {
               throw std::range_error("Array index out of range. Received: " + std::to_string(index) + " expected < "
                                      + std::to_string(extent));
             } else {
-              return t[index];
+              return *std::next(t, static_cast<std::ptrdiff_t>(index));
             }
           }),
           "[]");
@@ -115,6 +115,8 @@ namespace chaiscript::bootstrap {
 
     m.add(fun(&parse_string<T>), "to_" + name);
     m.add(fun([](const T t) { return t; }), "to_" + name);
+    m.add(fun([](const Boxed_Number &bn) { return bn.get_as<T>(); }), "to_" + name);
+    m.add(fun(&parse_string<T>), name);
   }
 
   /// "clone" function for a shared_ptr type. This is used in the case
@@ -266,7 +268,7 @@ namespace chaiscript::bootstrap {
   public:
     /// \brief perform all common bootstrap functions for std::string, void and POD types
     /// \param[in,out] m Module to add bootstrapped functions to
-    /// \returns passed in Module
+    /// \param[in] t_no_io If true, skip registering print_string and println_string
     static void bootstrap(Module &m) {
       m.add(user_type<void>(), "void");
       m.add(user_type<bool>(), "bool");
@@ -434,9 +436,6 @@ namespace chaiscript::bootstrap {
       m.add(fun(&Build_Info::compiler_name), "compiler_name");
       m.add(fun(&Build_Info::compiler_id), "compiler_id");
       m.add(fun(&Build_Info::debug_build), "debug_build");
-
-      m.add(fun(&print), "print_string");
-      m.add(fun(&println), "println_string");
 
       m.add(dispatch::make_dynamic_proxy_function(&bind_function), "bind");
 
